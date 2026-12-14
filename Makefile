@@ -57,4 +57,4 @@ memory: ## Measure memory per idle connection over 10,000 connections
 	MOOR_IDLE_CONNS=10000 $(GO) test -count=1 -run='^TestIdleMemory$$' -v .
 
 integration: ## Test the NATS locator against a disposable NATS server
-	GO="$(GO)" ./integration.sh
+	GO="$(GO)" ./scripts/integration.sh

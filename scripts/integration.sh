@@ -1,6 +1,7 @@
 #!/bin/sh
 # Run the NATS locator suite against a disposable NATS server in Docker.
 set -eu
+cd "$(dirname "$0")/.."
 container=
 trap 'if [ -n "$container" ]; then docker rm -fv "$container" >/dev/null; fi' EXIT
 container=$(docker run -d --rm -p 127.0.0.1::4222 -p 127.0.0.1::8222 nats:2.12-alpine -js -m 8222)
