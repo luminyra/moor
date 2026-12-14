@@ -10,7 +10,7 @@
 moor is the long-connection access layer of an instant messaging backend. Android, iOS, macOS and Windows apps stay connected to one moor node for hours, moored to it, through an L4 load balancer. The node authenticates each connection, keeps a registry of who is connected where, hands client requests to your code and pushes frames to clients, also to those connected to other nodes. HTTP APIs go through a gateway such as quay; moor is not a proxy.
 
 - **One frame format, two transports.** WebSocket, and raw TCP with optional TLS, carry the same compact binary frames with an opaque payload for your protobuf messages.
-- **Cheap idle connections.** A goroutine per connection, no timer per connection, buffers borrowed only while reading or writing: about 9.6 KB per idle TCP connection.
+- **Cheap idle connections.** A goroutine per connection, no timer per connection, buffers borrowed only while reading or writing: about 9.6 KB per idle TCP connection and 10 KB per idle WebSocket connection.
 - **Devices and sessions.** Pluggable authentication, per-platform device limits across the cluster, kicks with reason codes and presence events.
 - **Cluster delivery.** Routes leased in a `Locator`, frames to other nodes over `dove`'s direct mode, at most once. A NATS JetStream locator lives in `moor/nats`.
 - **Service lifecycle.** Graceful drain asks clients to reconnect elsewhere at a bounded rate, as a `srv` endpoint.
@@ -290,7 +290,7 @@ Clients keep a connection alive with Ping frames or any other frame at least eve
 
 ### Write path and memory
 
-Frames for a connection go into a queue of at most `QueueSize` frames, 256 by default. The first frame queued starts a writer goroutine that writes everything queued, copying small frames into one 16 KiB pooled buffer per write over TCP, and exits when the queue is empty, so an idle connection has no writer. When a queue is full, moor closes that connection with `ReasonOverloaded` and reports `Overflow`: a slow client cannot hold up pushes to others. Writes time out after `WriteTimeout`, 10 seconds by default.
+Frames for a connection go into a queue of at most `QueueSize` frames, 256 by default. The first frame queued starts a writer goroutine that writes everything queued, copying small frames into one 16 KiB pooled buffer per write over TCP and sending them as one `trans/ws` batch (`Conn.WriteMessages`, one system call where they fit) over WebSocket, and exits when the queue is empty, so an idle connection has no writer. When a queue is full, moor closes that connection with `ReasonOverloaded` and reports `Overflow`: a slow client cannot hold up pushes to others. Writes time out after `WriteTimeout`, 10 seconds by default.
 
 The TCP reader waits for a frame header in a 16-byte field of its own and borrows a pooled buffer only for the payload and any frames that arrived with it, returning it when they are consumed. Measured with 10,000 idle authenticated connections, server memory only (clients in another process; kernel socket buffers not included; Go 1.27, Apple M4):
 
@@ -298,9 +298,9 @@ The TCP reader waits for a frame header in a 16-byte field of its own and borrow
 | --- | --- | --- | --- |
 | TCP | 9.6 KB | 1.4 KB | 8.2 KB |
 | TLS over TCP | 17.6 KB | 9.4 KB | 8.2 KB |
-| WebSocket | 21 KB | 12.8 KB | 8.2 KB |
+| WebSocket | 10 KB | 1.8 KB | 8.2 KB |
 
-TLS adds the record buffers that `crypto/tls` keeps per connection. A WebSocket connection keeps the 4 KiB read buffer and the 4 KiB write buffer of its `trans/ws` connection. Run `make memory` to measure on your machine.
+TLS adds the record buffers that `crypto/tls` keeps per connection. An idle `trans/ws` connection holds no read or write buffer, only a 128-byte field that receives frame headers, and the upgrade handler returns at once so that `net/http` frees the request. Run `make memory` to measure on your machine.
 
 ### Routing
 
@@ -338,6 +338,8 @@ A route says that a user's device is connected to a node, with its session, plat
 | Push one frame to 10,000 users | 1.6 ms, 162 ns per connection |
 | Deliver to 100 users on another node (lookup, encode, publish) | 32 µs |
 | Request and reply over loopback TCP | 18 µs |
+| Push 32 frames of 200 bytes to one connection and read them over loopback TCP | 20 µs |
+| … over WebSocket | 22 µs (65 µs with a `WriteMessage` call per frame) |
 | Janitor check | 33 ns per connection |
 
 Push costs include queuing and starting each connection's writer, not the system calls. `make integration` runs the `moor/nats` locator against a disposable `nats:2.12` server in Docker, including TTL expiry, markers, concurrent writers and watches.

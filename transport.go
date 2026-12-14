@@ -194,14 +194,11 @@ func (t *wsTransport) discard() {
 	}
 }
 
+// write sends the frames as binary messages in one batch, with one system
+// call where they fit the batch buffers of trans/ws.
 func (t *wsTransport) write(frames [][]byte, deadline time.Time) error {
 	_ = t.conn.SetWriteDeadline(deadline)
-	for _, f := range frames {
-		if err := t.conn.WriteMessage(ws.Binary, f); err != nil {
-			return err
-		}
-	}
-	return nil
+	return t.conn.WriteMessages(ws.Binary, frames)
 }
 
 // finish sends a WebSocket close frame with code 4000 plus the reason, so

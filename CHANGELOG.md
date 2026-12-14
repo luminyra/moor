@@ -16,9 +16,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `Handler` receives request frames with bounded concurrency and per-connection order, and answers with `Request.Reply` or `Request.Fail`.
 - `Server.Push` reaches local connections. `Locator` and `Watcher` record routes as leases; `MemoryLocator` keeps them in memory. `Router.Deliver` and `Router.Kick` reach connections on any node through a `dove.DirectBroker`, at most once.
 - `Server` has the srv endpoint method set with `Close` and `SetReady`. `Shutdown` asks clients to reconnect elsewhere at `DrainRate` and removes their routes. `Observe` reports connections, disconnections, refusals, overflows and inbox drops; `Stats` counts connections.
+- A WebSocket connection writes the frames of a batch with `trans/ws` `Conn.WriteMessages`, one system call where they fit, and takes its remote address from `Conn.RemoteAddr` once upgraded. An idle WebSocket connection uses about 10 KB of server memory, close to the 9.6 KB of a TCP connection.
 - Module `github.com/luminyra/moor/nats`: `Locator` on a NATS JetStream key-value bucket with per-key TTL and `Watch`, for NATS Server 2.11 or later.
 
 ### Requirements
 
-- The core requires unreleased changes of Luminyra modules, used through the workspace until they are tagged: `conc` after v0.2.0 (`BufferPool`) and `dove` after v0.2.0 (`DirectBroker`, `NewDirect`, `NewInbox`). Raise the requirements in `go.mod` when those versions exist.
+- The core requires unreleased changes of Luminyra modules, used through the workspace until they are tagged: `conc` after v0.2.0 (`BufferPool`), `trans/ws` after v0.3.0 (`Conn.WriteMessages`, `Conn.RemoteAddr`, buffers held only while reading or writing) and `dove` after v0.2.0 (`DirectBroker`, `NewDirect`, `NewInbox`). Raise the requirements in `go.mod` when those versions exist.
 - `nats/go.mod` replaces `github.com/luminyra/moor` with the parent directory. Tag `v0.1.0` of the core first, then drop the replace and tag `nats/v0.1.0`.

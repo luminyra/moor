@@ -149,3 +149,40 @@ func BenchmarkAppendFrame(b *testing.B) {
 		buf = AppendFrame(buf[:0], f)
 	}
 }
+
+// BenchmarkPushBurst pushes 32 frames of 200 bytes to one user and reads
+// them on a loopback client: the writer sends what has queued in batches.
+func BenchmarkPushBurst(b *testing.B) {
+	for _, transport := range []string{"tcp", "ws"} {
+		b.Run(transport, func(b *testing.B) {
+			s := start(b, &Server{ListenWS: "127.0.0.1:0"})
+			var c *client
+			if transport == "ws" {
+				var err error
+				c, _, err = dialWS(b, "ws://"+s.WSAddr().String()+"/?token=alice/phone/ios", nil)
+				if err != nil {
+					b.Fatal(err)
+				}
+				c.recvKind(KindAuthOK)
+			} else {
+				c = connect(b, s, "alice/phone/ios")
+			}
+			f := Frame{Kind: KindPush, Command: 1, Payload: make([]byte, 200)}
+			alice := Target{User: "alice"}
+			b.SetBytes(32 * int64(HeaderSize+len(f.Payload)))
+			b.ReportAllocs()
+			for b.Loop() {
+				for range 32 {
+					if s.Push(f, alice) != 1 {
+						b.Fatal("missed")
+					}
+				}
+				for range 32 {
+					if _, err := c.read(time.Second); err != nil {
+						b.Fatal(err)
+					}
+				}
+			}
+		})
+	}
+}

@@ -407,6 +407,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.conns.Done()
 		return
 	}
+	// The socket's own address, which needs no parsing and works for any
+	// network.
+	h.RemoteAddr = conn.RemoteAddr()
 	// A goroutine of its own lets net/http release the request's buffers.
 	go s.serve(&wsTransport{conn: conn}, h, pre)
 }
