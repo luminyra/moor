@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-14
+
+Released as `v0.1.0` and `nats/v0.1.0`.
+
 ### Added
 
 - `Server` terminates client connections over WebSocket (`github.com/luminyra/trans/ws`) and TCP, optionally TLS, with the same binary frame format: a 16-byte header (version, kind, flags, command, ID, length) and an opaque payload. `AppendFrame`, `ParseFrame`, `ReadFrame`, `CloseFrame`, `ParseClose`, `AppendWelcome` and `ParseWelcome` implement it in Go.
@@ -21,5 +25,4 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Requirements
 
-- The core requires unreleased changes of Luminyra modules, used through the workspace until they are tagged: `conc` after v0.2.0 (`BufferPool`), `trans/ws` after v0.3.0 (`Conn.WriteMessages`, `Conn.RemoteAddr`, buffers held only while reading or writing) and `dove` after v0.2.0 (`DirectBroker`, `NewDirect`, `NewInbox`). Raise the requirements in `go.mod` when those versions exist.
-- `nats/go.mod` replaces `github.com/luminyra/moor` with the parent directory. Tag `v0.1.0` of the core first, then drop the replace and tag `nats/v0.1.0`.
+- Requires `conc` v0.3.0 (`BufferPool`), `trans/ws` v0.4.0 (`Conn.WriteMessages`, `Conn.RemoteAddr`, buffers held only while reading or writing) and `dove` v0.3.0 (`DirectBroker`, `NewDirect`, `NewInbox`).
