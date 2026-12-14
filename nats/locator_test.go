@@ -217,7 +217,13 @@ func TestRegisterLookupUnregister(t *testing.T) {
 	if err != nil || len(routes) != 3 {
 		t.Fatalf("%v %v", routes, err)
 	}
-	if routes[0] != (moor.Route{User: "alice", Device: "phone", Platform: "ios", Session: "s1", Node: "a", Since: since, Expires: since.Add(time.Minute)}) {
+	// Compare times with Equal: a JSON round trip may change their Location.
+	got := routes[0]
+	if !got.Since.Equal(since) || !got.Expires.Equal(since.Add(time.Minute)) {
+		t.Fatalf("route %+v", got)
+	}
+	got.Since, got.Expires = time.Time{}, time.Time{}
+	if got != (moor.Route{User: "alice", Device: "phone", Platform: "ios", Session: "s1", Node: "a"}) {
 		t.Fatalf("route %+v", routes[0])
 	}
 	if _, ok := f.keys[encodeKey("bob@example.com")]; !ok || encodeKey("bob@example.com") == "bob@example.com" {
