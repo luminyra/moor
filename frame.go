@@ -58,6 +58,7 @@ const (
 
 var kindNames = [...]string{"", "auth", "auth-ok", "ping", "pong", "request", "response", "push", "close", "refresh"}
 
+// String returns the name of the frame kind, such as "request".
 func (k Kind) String() string {
 	if int(k) < len(kindNames) && k != 0 {
 		return kindNames[k]
@@ -212,6 +213,7 @@ const (
 
 var reasonNames = [...]string{"normal", "unauthorized", "expired", "replaced", "kicked", "device-limit", "reconnect", "overloaded", "idle", "protocol"}
 
+// String returns the name of the reason, such as "unauthorized".
 func (r Reason) String() string {
 	if int(r) < len(reasonNames) {
 		return reasonNames[r]

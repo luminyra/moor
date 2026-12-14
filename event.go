@@ -37,6 +37,7 @@ const (
 
 var eventNames = [...]string{"", "connected", "disconnected", "refused", "overflow", "dropped", "refresh-failed"}
 
+// String returns the name of the event, such as "disconnected".
 func (k EventKind) String() string {
 	if int(k) < len(eventNames) && k != 0 {
 		return eventNames[k]
