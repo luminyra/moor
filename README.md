@@ -329,7 +329,7 @@ A route says that a user's device is connected to a node, with its session, plat
 
 ## Development
 
-`make check` checks formatting and module metadata, vets both modules, runs shuffled race tests with 95% statement coverage in each module, and runs the examples. Run it with `GOWORK` set to the Luminyra workspace while moor depends on unreleased versions. The tests cover both transports and TLS, authentication, policies across two nodes, idle and expiry closes, overflows, draining, cross-node delivery through `dove`'s in-process broker, many concurrent connections under the race detector, and a load test that connects 10,000 loopback clients (2,000 under the race detector) and pushes to all of them; on an Apple M4 it connects them in about 0.25 s and delivers 20,000 frames in about 0.15 s.
+`make check` checks formatting and module metadata, vets both modules, runs shuffled race tests with 95% statement coverage in each module, and runs the examples. The tests cover both transports and TLS, authentication, policies across two nodes, idle and expiry closes, overflows, draining, cross-node delivery through `dove`'s in-process broker, many concurrent connections under the race detector, and a load test that connects 10,000 loopback clients (2,000 under the race detector) and pushes to all of them; on an Apple M4 it connects them in about 0.25 s and delivers 20,000 frames in about 0.15 s.
 
 `make memory` measures memory per idle connection. `make bench` runs the benchmarks; on an Apple M4:
 
