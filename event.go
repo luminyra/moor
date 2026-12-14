@@ -28,9 +28,14 @@ const (
 	// Dropped reports Count cross-node messages that the node's inbox
 	// discarded because it fell behind.
 	Dropped
+	// RefreshFailed reports a Refresh frame whose credentials the
+	// Authenticator refused, with the error in Err, or that named another
+	// identity, ErrIdentityChanged. The connection keeps its Identity and
+	// closes at its expiry unless a later refresh succeeds.
+	RefreshFailed
 )
 
-var eventNames = [...]string{"", "connected", "disconnected", "refused", "overflow", "dropped"}
+var eventNames = [...]string{"", "connected", "disconnected", "refused", "overflow", "dropped", "refresh-failed"}
 
 func (k EventKind) String() string {
 	if int(k) < len(eventNames) && k != 0 {
@@ -47,7 +52,8 @@ type Event struct {
 	Transport  string
 	RemoteAddr net.Addr
 	Reason     Reason
-	// Err is the cause of a Refused event, when there is one.
+	// Err is the cause of a Refused or RefreshFailed event, when there is
+	// one.
 	Err error
 	// Duration is how long a Disconnected connection lasted.
 	Duration time.Duration

@@ -198,7 +198,7 @@ func (s *Server) sweep(i int, now time.Time) {
 			switch {
 			case c.seen.Load() < idleBefore:
 				idle = append(idle, c)
-			case !c.id.Expires.IsZero() && !now.Before(c.id.Expires):
+			case expiredAt(c.expires(), now):
 				expired = append(expired, c)
 			case s.Locator != nil && c.leased.Load() < leaseBefore:
 				stale = append(stale, c)
@@ -225,7 +225,20 @@ func (s *Server) sweep(i int, now time.Time) {
 		s.logger.Warn("moor: route refresh failed", "routes", len(routes), "err", err)
 		return
 	}
-	for _, c := range stale {
+	var changed []Route
+	for i, c := range stale {
 		c.leased.Store(now.UnixNano())
+		if r := c.route(); r.Background != routes[i].Background {
+			changed = append(changed, r) // SetBackground ran meanwhile.
+		}
 	}
+	if len(changed) > 0 {
+		if err := s.Locator.Register(ctx, s.routeTTL, changed...); err != nil {
+			s.logger.Warn("moor: route refresh failed", "routes", len(changed), "err", err)
+		}
+	}
+}
+
+func expiredAt(expires, now time.Time) bool {
+	return !expires.IsZero() && !now.Before(expires)
 }

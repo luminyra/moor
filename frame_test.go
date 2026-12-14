@@ -49,7 +49,7 @@ func TestFrameEncoding(t *testing.T) {
 }
 
 func TestNames(t *testing.T) {
-	for k, want := range map[Kind]string{KindAuth: "auth", KindClose: "close", 0: "kind(0)", 99: "kind(99)"} {
+	for k, want := range map[Kind]string{KindAuth: "auth", KindClose: "close", KindRefresh: "refresh", 0: "kind(0)", 99: "kind(99)"} {
 		if k.String() != want {
 			t.Errorf("%d: %s", k, k)
 		}
@@ -59,7 +59,7 @@ func TestNames(t *testing.T) {
 			t.Errorf("%d: %s", r, r)
 		}
 	}
-	for k, want := range map[EventKind]string{Connected: "connected", Dropped: "dropped", 0: "event(0)"} {
+	for k, want := range map[EventKind]string{Connected: "connected", Dropped: "dropped", RefreshFailed: "refresh-failed", 0: "event(0)"} {
 		if k.String() != want {
 			t.Errorf("%d: %s", k, k)
 		}

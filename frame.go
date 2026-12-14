@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 	"unicode/utf8"
 )
 
@@ -22,9 +23,9 @@ const MaxCloseText = 123
 // Kind says what a frame is for.
 type Kind uint8
 
-// Frame kinds. Clients send KindAuth, KindPing, KindRequest and KindClose;
-// the server sends KindAuthOK, KindPong, KindResponse, KindPush and
-// KindClose.
+// Frame kinds. Clients send KindAuth, KindPing, KindRequest, KindRefresh
+// and KindClose; the server sends KindAuthOK, KindPong, KindResponse,
+// KindPush and KindClose.
 const (
 	// KindAuth carries the client's credentials in its payload. It is the
 	// first frame of a connection that did not authenticate during the
@@ -47,9 +48,15 @@ const (
 	// KindClose ends the connection. Its payload is a big-endian uint16
 	// Reason followed by UTF-8 text.
 	KindClose Kind = 8
+	// KindRefresh carries new credentials for an authenticated connection,
+	// such as a fresh access token, in its payload. The server answers with
+	// a Response of the same ID: on success its payload is the new expiry,
+	// see AppendExpiry; on failure it has FlagError and the connection
+	// stays open until its current expiry.
+	KindRefresh Kind = 9
 )
 
-var kindNames = [...]string{"", "auth", "auth-ok", "ping", "pong", "request", "response", "push", "close"}
+var kindNames = [...]string{"", "auth", "auth-ok", "ping", "pong", "request", "response", "push", "close", "refresh"}
 
 func (k Kind) String() string {
 	if int(k) < len(kindNames) && k != 0 {
@@ -167,7 +174,9 @@ func ReadFrame(r io.Reader, max int) (Frame, error) {
 }
 
 // Reason says why a connection closed. Codes below 100 are moor's own;
-// applications may use 100 to 999 for their own reasons, such as in Kick.
+// applications may use 100 to 999 for their own reasons, such as in Kick:
+// 100 to 499 for closes after which the client should reconnect, 500 to
+// 999 for terminal ones. Reconnect tells them apart.
 type Reason uint16
 
 // Close reasons.
@@ -208,6 +217,20 @@ func (r Reason) String() string {
 		return reasonNames[r]
 	}
 	return fmt.Sprintf("reason(%d)", uint16(r))
+}
+
+// Reconnect reports whether a client closed for r should connect again on
+// its own: after ReasonExpired with fresh credentials, after
+// ReasonReconnect, ReasonOverloaded and ReasonIdle, and after application
+// reasons 100 to 499. Every other reason, including ReasonNormal, codes
+// that moor does not define and application reasons 500 to 999, is
+// terminal: the client waits for its user or application to act.
+func (r Reason) Reconnect() bool {
+	switch r {
+	case ReasonExpired, ReasonReconnect, ReasonOverloaded, ReasonIdle:
+		return true
+	}
+	return r >= 100 && r < 500
 }
 
 // CloseFrame returns a Close frame with reason and text, which is cut to
@@ -256,6 +279,30 @@ func AppendWelcome(b []byte, w Welcome) []byte {
 	s := w.Session[:min(len(w.Session), 0xffff)]
 	b = binary.BigEndian.AppendUint16(b, uint16(len(s)))
 	return append(b, s...)
+}
+
+// AppendExpiry appends the payload of a successful refresh's Response to b:
+// the identity's new expiry in Unix milliseconds as 8 big-endian bytes, 0
+// when it does not expire.
+func AppendExpiry(b []byte, expires time.Time) []byte {
+	var ms uint64
+	if !expires.IsZero() {
+		ms = uint64(max(expires.UnixMilli(), 1))
+	}
+	return binary.BigEndian.AppendUint64(b, ms)
+}
+
+// ParseExpiry decodes the payload of a successful refresh's Response,
+// ignoring bytes after the fields it knows. The zero time means no expiry.
+func ParseExpiry(p []byte) (time.Time, error) {
+	if len(p) < 8 {
+		return time.Time{}, ErrMalformed
+	}
+	ms := binary.BigEndian.Uint64(p)
+	if ms == 0 {
+		return time.Time{}, nil
+	}
+	return time.UnixMilli(int64(ms)), nil
 }
 
 // ParseWelcome decodes an AuthOK payload, ignoring bytes after the fields

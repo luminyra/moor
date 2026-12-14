@@ -110,6 +110,12 @@ func TestMemoryLocator(t *testing.T) {
 	expect(change{"bob", 2})
 	m.Unregister(ctx, Route{User: "bob", Device: "a", Session: "1"})
 	expect(change{"bob", 1})
+	// Going to the background is a change.
+	m.Register(ctx, time.Minute, Route{User: "bob", Device: "b", Session: "2", Background: true})
+	expect(change{"bob", 1})
+	if routes, _ := m.Lookup(ctx, "bob"); len(routes) != 1 || !routes[0].Background {
+		t.Fatalf("routes %+v", routes)
+	}
 
 	cancel()
 	if err := <-watched; err != context.Canceled {

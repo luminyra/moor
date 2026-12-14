@@ -31,14 +31,19 @@ const (
 // Conn is an authenticated client connection. Its methods are safe for
 // concurrent use.
 type Conn struct {
-	s         *Server
-	t         transport
-	id        Identity
-	transport string
-	remote    net.Addr
-	since     time.Time
-	seen      atomic.Int64 // Unix nanoseconds of the last frame received
-	leased    atomic.Int64 // Unix nanoseconds of the last route registration
+	s *Server
+	t transport
+	// id is the identity at admission. Its User, Device, Platform and
+	// Session never change; a refresh stores the whole new identity in
+	// refreshed.
+	id         Identity
+	refreshed  atomic.Pointer[Identity]
+	transport  string
+	remote     net.Addr
+	since      time.Time
+	seen       atomic.Int64 // Unix nanoseconds of the last frame received
+	leased     atomic.Int64 // Unix nanoseconds of the last route registration
+	background atomic.Bool
 
 	mu        sync.Mutex
 	queue     [][]byte
@@ -49,8 +54,58 @@ type Conn struct {
 	text      string
 }
 
-// Identity returns who holds the connection. Do not modify its Attrs.
-func (c *Conn) Identity() Identity { return c.id }
+// Identity returns who holds the connection, with the Expires and Attrs of
+// its latest refresh. Do not modify its Attrs.
+func (c *Conn) Identity() Identity {
+	if id := c.refreshed.Load(); id != nil {
+		return *id
+	}
+	return c.id
+}
+
+// expires returns when the connection's identity expires.
+func (c *Conn) expires() time.Time {
+	if id := c.refreshed.Load(); id != nil {
+		return id.Expires
+	}
+	return c.id.Expires
+}
+
+// Background reports whether the client said that its app is in the
+// background; see SetBackground.
+func (c *Conn) Background() bool { return c.background.Load() }
+
+// SetBackground records whether the client's app runs in the background,
+// such as an iOS or Android app that keeps its socket while the user is
+// elsewhere, and re-registers the connection's route with the Locator at
+// once, so that Lookup reports Route.Background to services that decide on
+// offline push notifications. Frames are still delivered to the
+// connection. A new connection starts in the foreground.
+//
+// It returns ErrClosed for a connection that is closing, or the Locator's
+// error, in which case the flag is set and the next route refresh carries
+// it.
+func (c *Conn) SetBackground(ctx context.Context, background bool) error {
+	if !c.open() {
+		return ErrClosed
+	}
+	c.background.Store(background)
+	l := c.s.Locator
+	if l == nil {
+		return nil
+	}
+	if err := l.Register(ctx, c.s.routeTTL, c.route()); err != nil {
+		return err
+	}
+	c.leased.Store(time.Now().UnixNano())
+	if !c.open() {
+		// The connection ended meanwhile and may have removed its route
+		// before this registration.
+		_ = l.Unregister(context.WithoutCancel(ctx), c.route())
+		return ErrClosed
+	}
+	return nil
+}
 
 // Transport returns "ws" or "tcp".
 func (c *Conn) Transport() string { return c.transport }
@@ -102,7 +157,7 @@ func (c *Conn) enqueue(b []byte) error {
 		c.queue = nil
 		c.mu.Unlock()
 		_ = c.t.close()
-		c.s.observe(Event{Kind: Overflow, Identity: c.id, Transport: c.transport, RemoteAddr: c.remote, Reason: ReasonOverloaded})
+		c.s.observe(Event{Kind: Overflow, Identity: c.Identity(), Transport: c.transport, RemoteAddr: c.remote, Reason: ReasonOverloaded})
 		c.s.logger.Warn("moor: outbound queue full", "user", c.id.User, "device", c.id.Device, "session", c.id.Session)
 		return ErrOverflow
 	}
@@ -173,7 +228,8 @@ func (c *Conn) open() bool {
 
 // route returns the connection's route.
 func (c *Conn) route() Route {
-	return Route{User: c.id.User, Device: c.id.Device, Platform: c.id.Platform, Session: c.id.Session, Node: c.s.Node, Since: c.since}
+	return Route{User: c.id.User, Device: c.id.Device, Platform: c.id.Platform, Session: c.id.Session, Node: c.s.Node, Since: c.since,
+		Background: c.background.Load()}
 }
 
 func (c *Conn) touch() { c.seen.Store(time.Now().UnixNano()) }

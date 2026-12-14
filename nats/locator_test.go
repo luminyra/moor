@@ -229,6 +229,20 @@ func TestRegisterLookupUnregister(t *testing.T) {
 	if _, ok := f.keys[encodeKey("bob@example.com")]; !ok || encodeKey("bob@example.com") == "bob@example.com" {
 		t.Fatal("unsafe user not encoded")
 	}
+	if strings.Contains(string(f.keys["alice"].value), "background") {
+		t.Fatalf("foreground route stored with its flag: %s", f.keys["alice"].value)
+	}
+
+	// The background flag is stored and kept by refreshes of the same route.
+	bg := r2
+	bg.Background = true
+	if err := l.Register(ctx, time.Minute, bg); err != nil {
+		t.Fatal(err)
+	}
+	routes, _ = l.Lookup(ctx, "alice")
+	if i := slices.IndexFunc(routes, func(r moor.Route) bool { return r.Device == "desk" }); i < 0 || !routes[i].Background || routes[0].Background {
+		t.Fatalf("routes %+v", routes)
+	}
 
 	// A stale refresh of an older connection does not undo a newer one.
 	newer := r1

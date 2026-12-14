@@ -635,12 +635,35 @@ func (s *Server) loop(c *Conn) {
 			_ = c.enqueue(encode(Frame{Kind: KindPong, ID: f.ID}))
 		case KindRequest:
 			s.handle(c, f)
+		case KindRefresh:
+			s.refresh(c, f)
 		case KindClose:
 			c.Close(ReasonNormal, "")
 		default:
 			c.Close(ReasonProtocol, "unexpected "+f.Kind.String()+" frame")
 		}
 	}
+}
+
+// refresh runs the Authenticator for a Refresh frame and, when it names the
+// same connection, takes the new expiry and attributes.
+func (s *Server) refresh(c *Conn, f Frame) {
+	cur := c.Identity()
+	id, err := s.authenticate(Handshake{Transport: c.transport, Credentials: bytes.Clone(f.Payload), RemoteAddr: c.remote, Current: &cur})
+	if err == nil && (id.User != cur.User || id.Device != cur.Device ||
+		id.Platform != "" && id.Platform != cur.Platform || id.Session != "" && id.Session != cur.Session) {
+		err = ErrIdentityChanged
+	}
+	c.touch()
+	if err != nil {
+		s.logger.Debug("moor: refresh failed", "user", cur.User, "device", cur.Device, "err", err)
+		s.observe(Event{Kind: RefreshFailed, Identity: cur, Transport: c.transport, RemoteAddr: c.remote, Err: err})
+		_ = c.Send(Frame{Kind: KindResponse, Flags: FlagError, Command: f.Command, ID: f.ID, Payload: s.errorPayload(err)})
+		return
+	}
+	id.Platform, id.Session = cur.Platform, cur.Session
+	c.refreshed.Store(&id)
+	_ = c.Send(Frame{Kind: KindResponse, Command: f.Command, ID: f.ID, Payload: AppendExpiry(nil, id.Expires)})
 }
 
 // handle runs the Handler for a request within the concurrency limit.
@@ -703,7 +726,7 @@ func (s *Server) end(c *Conn) {
 	c.mu.Lock()
 	reason := c.reason
 	c.mu.Unlock()
-	s.observe(Event{Kind: Disconnected, Identity: c.id, Transport: c.transport, RemoteAddr: c.remote,
+	s.observe(Event{Kind: Disconnected, Identity: c.Identity(), Transport: c.transport, RemoteAddr: c.remote,
 		Reason: reason, Duration: time.Since(c.since)})
 }
 

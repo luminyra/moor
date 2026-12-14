@@ -20,8 +20,11 @@
 // [Server.Serve] and [Server.ServeHTTP]. Its [Authenticator] turns the
 // upgrade request or the client's first frame into an [Identity]. [Policy]
 // limits the devices of a user; a device that connects again replaces its
-// previous connection. Clients send ping frames, or any frame, within the
-// idle timeout. The [Handler] receives request frames one at a time per
+// previous connection. A client refreshes its credentials in band with a
+// [KindRefresh] frame, which runs the Authenticator again, instead of
+// reconnecting when its token expires; [Reason.Reconnect] tells clients
+// which closes to reconnect after. Clients send ping frames, or any frame,
+// within the idle timeout. The [Handler] receives request frames one at a time per
 // connection and answers through the [Request].
 //
 // Each connection has a bounded queue of outbound frames, written in
@@ -36,7 +39,10 @@
 // of every connection, user to device to node, as a lease that the node
 // refreshes. A [Router] looks up routes and publishes frames to the inbox
 // of each owning node over a github.com/luminyra/dove DirectBroker, at most
-// once; clients fill gaps from per-conversation sequence numbers.
+// once; clients fill gaps from per-conversation sequence numbers. Routes
+// carry whether the app is in the background, set with
+// [Conn.SetBackground], so that a message service can decide on offline
+// push notifications.
 // [MemoryLocator] serves tests and single nodes; the moor/nats module keeps
 // routes in a NATS JetStream key-value bucket.
 //
@@ -45,6 +51,6 @@
 // [Server.Shutdown] stops accepting, asks clients to reconnect elsewhere at
 // a bounded rate and removes their routes; [Server.Close] closes everything
 // at once. The Server has the method set of a github.com/luminyra/srv
-// endpoint. [Server.Observe] reports connections, disconnections, refusals
-// and overflows for metrics and presence.
+// endpoint. [Server.Observe] reports connections, disconnections, refusals,
+// failed refreshes and overflows for metrics and presence.
 package moor

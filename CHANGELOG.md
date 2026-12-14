@@ -6,6 +6,24 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+To be released as `v0.2.0` and `nats/v0.2.0`.
+
+### Added
+
+- In-band credential refresh: a client sends a `KindRefresh` frame (kind 9) with an ID and new credentials, such as a fresh access token. The server runs `Auth` again with the credentials and the connection's identity in the new `Handshake.Current`; an identity of the same user and device, and of the same platform and session unless left empty, replaces the connection's `Expires` and `Attrs` atomically, and the server answers with a Response of the same ID whose payload is the new expiry in Unix milliseconds (`AppendExpiry`, `ParseExpiry`). A refused refresh is answered with `FlagError` and `ErrorPayload(err)`, reported as a `RefreshFailed` event, and leaves the connection open until its current expiry. `ErrIdentityChanged` (code `MOOR_IDENTITY_CHANGED`) reports a refresh for another identity. Refresh frames count as activity.
+- `Reason.Reconnect` reports whether a client should reconnect after a close: yes for `ReasonExpired` (with fresh credentials), `ReasonReconnect`, `ReasonOverloaded`, `ReasonIdle` and application reasons 100 to 499; no for the other moor reasons, including `ReasonNormal`, and for application reasons 500 to 999. The README's reason table has a Reconnect column.
+- `Route.Background`, set with `Conn.SetBackground` and read with `Conn.Background`, records that a client's app runs in the background, so that a message service can decide on offline push notifications. `SetBackground` re-registers the route at once; janitor refreshes keep the flag, `MemoryLocator` reports a change of it to watchers, and frames are still delivered.
+- `moor/nats`: routes store the background flag as `"background": true`, omitted while false, so values written by v0.1.0 read as foreground routes.
+
+### Changed
+
+- Application close reasons are split: 100 to 499 tell the client to reconnect, 500 to 999 are terminal. Reasons that applications chose under v0.1.0 keep their codes; move terminal ones to 500 and above.
+- `Conn.Identity` returns the identity of the latest successful refresh, and `Disconnected` and `Overflow` events carry it.
+
+### Requirements
+
+- `moor/nats` v0.2.0 requires `moor` v0.2.0 for `Route.Background`: release the core first and bump the requirement in `nats/go.mod` before tagging `nats/v0.2.0`.
+
 ## [0.1.0] - 2026-12-14
 
 Released as `v0.1.0` and `nats/v0.1.0`.

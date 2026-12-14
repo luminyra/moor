@@ -18,6 +18,10 @@ type Route struct {
 	Node string
 	// Since is when the connection was accepted.
 	Since time.Time
+	// Background reports that the client's app runs in the background, as
+	// it said through Conn.SetBackground. Frames still reach it; a message
+	// service may also send an offline push notification.
+	Background bool
 	// Expires is when the route lapses unless refreshed. Lookup sets it;
 	// Register ignores it.
 	Expires time.Time
@@ -56,8 +60,9 @@ func (t *Target) match(user, device, platform, session string) bool {
 // to Register unless registered again.
 type Locator interface {
 	// Register records routes, or refreshes them, for ttl. A route
-	// replaces the route of the same user and device unless that one has
-	// a later Since, so that a stale refresh does not undo a reconnection.
+	// replaces the route of the same user and device, with its Background
+	// flag, unless that one has a later Since, so that a stale refresh does
+	// not undo a reconnection.
 	Register(ctx context.Context, ttl time.Duration, routes ...Route) error
 	// Unregister removes each route whose user, device and session match.
 	Unregister(ctx context.Context, routes ...Route) error
@@ -118,7 +123,7 @@ func (m *MemoryLocator) Register(ctx context.Context, ttl time.Duration, routes 
 		case list[i].Session != r.Session && list[i].Since.After(r.Since):
 			// A newer connection of the device holds the route.
 		default:
-			if list[i].Session != r.Session || list[i].Node != r.Node {
+			if list[i].Session != r.Session || list[i].Node != r.Node || list[i].Background != r.Background {
 				changed[r.User] = true
 			}
 			list[i] = r

@@ -75,6 +75,17 @@ func TestIntegrationLocator(t *testing.T) {
 	lookup("alice", 1)
 	watched("alice", 1)
 
+	// Going to the background rewrites the route.
+	phone.Background = true
+	if err := l.Register(ctx, 2*time.Second, phone); err != nil {
+		t.Fatal(err)
+	}
+	if routes, err := l.Lookup(ctx, "alice"); err != nil || len(routes) != 1 || !routes[0].Background {
+		t.Fatalf("lookup: %+v %v", routes, err)
+	}
+	watched("alice", 1)
+	phone.Background = false
+
 	// Nodes registering devices of one user at once.
 	var wg sync.WaitGroup
 	for i := range 10 {

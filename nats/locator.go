@@ -108,7 +108,10 @@ type route struct {
 	Session  string    `json:"session"`
 	Node     string    `json:"node"`
 	Since    time.Time `json:"since"`
-	Expires  time.Time `json:"expires"`
+	// Background is omitted while false, so values written by v0.1.0
+	// read as foreground routes.
+	Background bool      `json:"background,omitzero"`
+	Expires    time.Time `json:"expires"`
 }
 
 // Register records or refreshes routes for ttl, one write per user.
@@ -120,7 +123,8 @@ func (l *Locator) Register(ctx context.Context, ttl time.Duration, routes ...moo
 				if i >= 0 && cur[i].Session != r.Session && cur[i].Since.After(r.Since) {
 					continue // A newer connection of the device holds the route.
 				}
-				nr := route{Device: r.Device, Platform: r.Platform, Session: r.Session, Node: r.Node, Since: r.Since, Expires: now.Add(ttl)}
+				nr := route{Device: r.Device, Platform: r.Platform, Session: r.Session, Node: r.Node, Since: r.Since,
+					Background: r.Background, Expires: now.Add(ttl)}
 				if i >= 0 {
 					cur[i] = nr
 				} else {
@@ -200,7 +204,8 @@ func (l *Locator) Watch(ctx context.Context, fn func(user string, routes []moor.
 }
 
 func (r route) public(user string) moor.Route {
-	return moor.Route{User: user, Device: r.Device, Platform: r.Platform, Session: r.Session, Node: r.Node, Since: r.Since, Expires: r.Expires}
+	return moor.Route{User: user, Device: r.Device, Platform: r.Platform, Session: r.Session, Node: r.Node, Since: r.Since,
+		Background: r.Background, Expires: r.Expires}
 }
 
 func live(routes []route, now time.Time) []route {
