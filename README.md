@@ -184,6 +184,8 @@ node.Kick(moor.Reason(100), "password changed", moor.Target{User: "alice"})
 
 ### Deliver across nodes
 
+<p align="center"><a href="https://images.luminyra.dev/luminyra/github/moor/demo.webp"><img src="https://images.luminyra.dev/luminyra/github/moor/demo.webp" alt="The router looks up the device, forwards the frame to the node inbox and the node pushes it over the open connection." width="760"></a></p>
+
 Give every node an ID, a shared `Locator` and a `dove.DirectBroker`. Each node registers the route of every connection, user to device to node, and listens on the inbox named by its ID.
 
 ```go
