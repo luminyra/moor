@@ -1,4 +1,4 @@
-<img align="right" src="https://images.luminyra.dev/luminyra/github/moor/logo.webp" alt="A teal mooring bollard with a coral rope looped around it." width="96" height="96">
+<img align="right" src="https://images.luminyra.dev/luminyra/github/moor/logo-v4.webp" alt="A striped lifebuoy." width="96" height="96">
 
 # moor
 
@@ -16,7 +16,7 @@ moor is the long-connection access layer of an instant messaging backend. Androi
 - **Service lifecycle.** Graceful drain asks clients to reconnect elsewhere at a bounded rate, as a `srv` endpoint.
 
 <p align="center">
-  <img src="https://images.luminyra.dev/luminyra/github/moor/cover.webp" alt="Small boats moored along a quay, each tied to its own bollard." width="640">
+  <img src="https://images.luminyra.dev/luminyra/github/moor/cover-v4.webp" alt="Two lifelines reach a striped lifebuoy from opposite sides." width="640">
 </p>
 
 ## Contents
@@ -196,7 +196,7 @@ node.Kick(moor.Reason(100), "password changed", moor.Target{User: "alice"})
 
 ### Deliver across nodes
 
-<p align="center"><a href="https://images.luminyra.dev/luminyra/github/moor/demo.webp"><img src="https://images.luminyra.dev/luminyra/github/moor/demo.webp" alt="The router looks up the device, forwards the frame to the node inbox and the node pushes it over the open connection." width="760"></a></p>
+<p align="center"><a href="https://images.luminyra.dev/luminyra/github/moor/demo-v4.webp"><img src="https://images.luminyra.dev/luminyra/github/moor/demo-v4.webp" alt="The router finds the phone on node B and sends the frame to its inbox. Node B writes to the open connection." width="760"></a></p>
 
 Give every node an ID, a shared `Locator` and a `dove.DirectBroker`. Each node registers the route of every connection, user to device to node, and listens on the inbox named by its ID.
 
