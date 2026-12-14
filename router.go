@@ -44,12 +44,32 @@ var errNoPublisher = errors.New("moor: routes lead to other nodes but the router
 // node. It returns once the messages are handed to the publisher.
 func (r *Router) Deliver(ctx context.Context, f Frame, targets ...Target) error {
 	frame := encode(f)
-	return r.route(ctx, targets, func(local *Server, ts []Target) { local.push(frame, ts) },
-		func(b []byte) []byte {
-			b = append(b, envVersion, opDeliver)
-			b = binary.BigEndian.AppendUint32(b, uint32(len(frame)))
-			return append(b, frame...)
-		})
+	return r.route(ctx, targets, func(local *Server, ts []Target) { local.push(frame, ts) }, deliverHead(frame))
+}
+
+// DeliverRoutes is Deliver with routes that the caller already looked up,
+// such as with Locator.Lookup to decide on offline push notifications, so
+// that the users are not looked up again. It applies the targets to routes,
+// ignoring routes that no target selects, and publishes like Deliver; a
+// node's own router still reaches its local connections directly. A device
+// that connects after the lookup misses the frame, as with a stale route.
+func (r *Router) DeliverRoutes(ctx context.Context, f Frame, routes []Route, targets ...Target) error {
+	if len(targets) == 0 {
+		return nil
+	}
+	frame := encode(f)
+	if r.local != nil {
+		r.local.push(frame, targets)
+	}
+	return r.publish(ctx, targets, routes, deliverHead(frame))
+}
+
+func deliverHead(frame []byte) func([]byte) []byte {
+	return func(b []byte) []byte {
+		b = append(b, envVersion, opDeliver)
+		b = binary.BigEndian.AppendUint32(b, uint32(len(frame)))
+		return append(b, frame...)
+	}
 }
 
 // Kick closes the connections that the targets select, on every node, with
@@ -65,8 +85,8 @@ func appendKick(b []byte, reason Reason, text string) []byte {
 	return appendString(b, truncate(text, MaxCloseText))
 }
 
-// route groups the targets by the nodes of their routes, applies them to
-// the local server directly and publishes an envelope to each other node.
+// route applies the targets to the local server directly, looks up their
+// routes and publishes an envelope to each other node.
 func (r *Router) route(ctx context.Context, targets []Target, apply func(*Server, []Target), head func([]byte) []byte) error {
 	if len(targets) == 0 {
 		return nil
@@ -89,6 +109,12 @@ func (r *Router) route(ctx context.Context, targets []Target, apply func(*Server
 	if err != nil {
 		return err
 	}
+	return r.publish(ctx, targets, routes, head)
+}
+
+// publish groups the targets by the nodes of the routes they select, other
+// than the local node, and publishes an envelope to each.
+func (r *Router) publish(ctx context.Context, targets []Target, routes []Route, head func([]byte) []byte) error {
 	var nodes []string
 	byNode := map[string][]int{}
 	for _, rt := range routes {

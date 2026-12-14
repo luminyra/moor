@@ -223,7 +223,7 @@ node := &moor.Server{Node: podName, Locator: locator, Broker: direct /* , Auth, 
 err = node.Router().Deliver(ctx, frame, moor.Target{User: recipient})
 ```
 
-A chat service that holds no connections builds its own router: `router := &moor.Router{Locator: locator, Publisher: direct}`. `Deliver` looks up the routes of the targeted users, keeps the nodes that hold a selected connection, and publishes one message per node with the frame and the targets; each node pushes to its local connections. A node's own router reaches its local connections directly. `Router.Kick` works the same way. Node IDs must be valid NATS subject tokens with the NATS broker, such as a pod name.
+A chat service that holds no connections builds its own router: `router := &moor.Router{Locator: locator, Publisher: direct}`. `Deliver` looks up the routes of the targeted users, keeps the nodes that hold a selected connection, and publishes one message per node with the frame and the targets; each node pushes to its local connections. A node's own router reaches its local connections directly. `Router.Kick` works the same way. A service that has already looked up the recipients' routes, such as to [decide on offline push](#decide-on-offline-push-for-background-apps), passes them to `Router.DeliverRoutes`, which applies the targets to those routes instead of looking the users up again. Node IDs must be valid NATS subject tokens with the NATS broker, such as a pod name.
 
 Delivery is at most once. A frame is lost when a route is stale, when a node's inbox falls behind (`Dropped` events), when the client is reconnecting or when a node restarts. Store every message before delivering it and give it a per-conversation sequence number with `ordo.Sequencer`; a client that sees a gap, or that reconnects, fetches the missing range over HTTP. Frames to one user from one router arrive in order.
 
@@ -249,7 +249,20 @@ case cmdAppState:
 	return req.Reply(nil)
 ```
 
-`SetBackground` sets the flag in the local registry and registers the connection's route again at once, so that `Locator.Lookup` reports `Route.Background` on every node; the janitor's refreshes keep it, and watchers see the change. A message service looks up the recipient's routes and sends an offline push notification when no route is in the foreground. moor still delivers frames to background connections. A new connection starts in the foreground, so a client that reconnects in the background says so again. When the locator fails, `SetBackground` returns its error and the next refresh carries the flag.
+`SetBackground` sets the flag in the local registry and registers the connection's route again at once, so that `Locator.Lookup` reports `Route.Background` on every node; the janitor's refreshes keep it, and watchers see the change. A message service looks up the recipient's routes and sends an offline push notification when no route is in the foreground, then delivers over the same routes with `Router.DeliverRoutes`, one locator read per message:
+
+```go
+routes, err := locator.Lookup(ctx, recipient)
+if err != nil {
+	return err
+}
+if !slices.ContainsFunc(routes, func(r moor.Route) bool { return !r.Background }) {
+	notify(ctx, recipient, msg) // your APNs or FCM sender
+}
+return router.DeliverRoutes(ctx, frame, routes, moor.Target{User: recipient})
+```
+
+moor still delivers frames to background connections. A new connection starts in the foreground, so a client that reconnects in the background says so again. When the locator fails, `SetBackground` returns its error and the next refresh carries the flag.
 
 ### Drain a node
 
@@ -338,7 +351,7 @@ TLS adds the record buffers that `crypto/tls` keeps per connection. An idle `tra
 
 ### Routing
 
-A route says that a user's device is connected to a node, with its session, platform, the time it connected and whether the app is in the background. The node registers it as a lease of `RouteTTL` when the connection is admitted and again when `Conn.SetBackground` changes it, refreshes it from the janitor and removes it when the connection ends. A refresh never replaces the route of a newer connection of the same device. `Router.Deliver` reads the routes of the targeted users with one `Lookup`, applies the targets' filters, and publishes to each node a message whose topic is the node's ID and whose payload holds the encoded frame and the targets; the node re-applies the targets to its own registry, so a user who reconnected to the same node still receives the frame. A node's inbox handles messages one at a time, in the order they arrive, which only queues frames; so frames from one router, over one broker connection, reach each connection in order.
+A route says that a user's device is connected to a node, with its session, platform, the time it connected and whether the app is in the background. The node registers it as a lease of `RouteTTL` when the connection is admitted and again when `Conn.SetBackground` changes it, refreshes it from the janitor and removes it when the connection ends. A refresh never replaces the route of a newer connection of the same device. `Router.Deliver` reads the routes of the targeted users with one `Lookup` (`Router.DeliverRoutes` takes them from the caller), applies the targets' filters, and publishes to each node a message whose topic is the node's ID and whose payload holds the encoded frame and the targets; the node re-applies the targets to its own registry, so a user who reconnected to the same node still receives the frame. A node's inbox handles messages one at a time, in the order they arrive, which only queues frames; so frames from one router, over one broker connection, reach each connection in order.
 
 ### Shutdown
 
@@ -355,7 +368,7 @@ A route says that a user's device is connected to a node, with its session, plat
 | Limit devices | `Policy` |
 | Push and kick locally | `Server.Push`, `Server.Kick`, `Target`, `Conn.Send`, `Conn.Close`, `Reason.Reconnect` |
 | Mark background apps | `Conn.SetBackground`, `Conn.Background`, `Route.Background` |
-| Deliver across nodes | `Router.Deliver`, `Router.Kick`, `Server.Router` |
+| Deliver across nodes | `Router.Deliver`, `Router.DeliverRoutes`, `Router.Kick`, `Server.Router` |
 | Record routes | `Locator`, `Watcher`, `Route`, `MemoryLocator`, `moor/nats.NewLocator` |
 | Observe | `Server.Observe`, `Event`, `EventKind`, `Server.Stats` |
 | Encode frames in Go clients and tests | `Frame`, `Kind`, `Flags`, `Reason`, `AppendFrame`, `ParseFrame`, `ReadFrame`, `CloseFrame`, `ParseClose`, `Welcome`, `AppendWelcome`, `ParseWelcome`, `AppendExpiry`, `ParseExpiry` |

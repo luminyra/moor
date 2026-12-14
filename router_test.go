@@ -88,6 +88,67 @@ func TestDeliverAcrossNodes(t *testing.T) {
 	}
 }
 
+func TestDeliverRoutes(t *testing.T) {
+	nodes, loc, broker := cluster(t, []string{"a", "b"}, nil)
+	a, b := nodes[0], nodes[1]
+	alice := connect(t, a, "alice/phone/ios")
+	aliceDesk := connect(t, b, "alice/desk/macos")
+	bob := connect(t, b, "bob/phone/android")
+	eventually(t, func() bool {
+		routes, _ := loc.Lookup(t.Context(), "alice", "bob")
+		return len(routes) == 3
+	})
+	routes, err := loc.Lookup(t.Context(), "alice", "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A service that is not a node publishes to the nodes of the given
+	// routes that the targets select, without a locator.
+	r := &Router{Publisher: broker}
+	push := Frame{Kind: KindPush, Command: 1, Payload: []byte("hello")}
+	if err := r.DeliverRoutes(t.Context(), push, routes, Target{User: "alice", Platforms: []string{"ios"}}); err != nil {
+		t.Fatal(err)
+	}
+	if f := alice.recv(); string(f.Payload) != "hello" {
+		t.Fatalf("alice got %+v", f)
+	}
+
+	// Only the given routes are used: without bob's, bob is not reached.
+	var aliceRoutes []Route
+	for _, rt := range routes {
+		if rt.User == "alice" {
+			aliceRoutes = append(aliceRoutes, rt)
+		}
+	}
+	if err := r.DeliverRoutes(t.Context(), Frame{Kind: KindPush, Payload: []byte("first")}, aliceRoutes, Target{User: "bob"}); err != nil {
+		t.Fatal(err)
+	}
+	// A node's router reaches its own connections directly and the others
+	// through the routes.
+	if err := a.Router().DeliverRoutes(t.Context(), Frame{Kind: KindPush, Payload: []byte("both")}, routes,
+		Target{User: "alice"}, Target{User: "bob"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []*client{alice, aliceDesk, bob} {
+		if f := c.recv(); string(f.Payload) != "both" {
+			t.Fatalf("got %+v", f)
+		}
+	}
+
+	// No targets, or no routes to other nodes, publish nothing; routes to
+	// other nodes without a publisher are an error.
+	if err := (&Router{}).DeliverRoutes(t.Context(), push, routes); err != nil {
+		t.Fatal(err)
+	}
+	if err := (&Router{}).DeliverRoutes(t.Context(), push, nil, Target{User: "alice"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := (&Router{}).DeliverRoutes(t.Context(), push, routes, Target{User: "alice"}); !errors.Is(err, errNoPublisher) {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestPoliciesAcrossNodes(t *testing.T) {
 	ev := newEvents()
 	nodes, _, _ := cluster(t, []string{"a", "b"}, func(s *Server) {
