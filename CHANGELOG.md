@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-15
+
+Released as `v0.4.0`.
+
 - Cancel handlers with their connection and interrupt accept backoff during shutdown. Split large target lists and back off conflicting NATS writes.
 
 ## [0.3.0] - 2026-12-15
