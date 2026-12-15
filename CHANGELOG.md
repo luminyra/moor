@@ -6,6 +6,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [nats 0.2.1] - 2026-12-15
+
+Released as `nats/v0.2.1`.
+
+- Retry conflicting NATS locator updates with backoff.
+
 ## [0.4.0] - 2026-12-15
 
 Released as `v0.4.0`.
