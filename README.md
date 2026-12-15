@@ -392,7 +392,7 @@ A route says that a user's device is connected to a node, with its session, plat
 | … over WebSocket | 22 µs (65 µs with a `WriteMessage` call per frame) |
 | Janitor check | 33 ns per connection |
 
-Push costs include queuing and starting each connection's writer, not the system calls. `make integration` runs the `moor/nats` locator against a disposable `nats:2.12` server in Docker, including TTL expiry, markers, concurrent writers and watches.
+Push costs include queuing and starting each connection's writer, not the system calls. `make integration` runs the `moor/nats` locator against a disposable `nats:2.12.15-alpine` server in Docker, including TTL expiry, markers, concurrent writers and watches.
 
 ## Versioning
 
