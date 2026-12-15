@@ -31,8 +31,10 @@ const (
 // Conn is an authenticated client connection. Its methods are safe for
 // concurrent use.
 type Conn struct {
-	s *Server
-	t transport
+	ctx    context.Context
+	cancel context.CancelFunc
+	s      *Server
+	t      transport
 	// id is the identity at admission. Its User, Device, Platform and
 	// Session never change; a refresh stores the whole new identity in
 	// refreshed.
@@ -140,6 +142,9 @@ func (c *Conn) Close(reason Reason, text string) {
 // setReason records the first reason the server closes for. c.mu is held.
 func (c *Conn) setReason(reason Reason, text string) {
 	if !c.hasReason {
+		if c.cancel != nil {
+			c.cancel()
+		}
 		c.reason, c.text, c.hasReason = reason, text, true
 	}
 }

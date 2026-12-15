@@ -331,7 +331,11 @@ func (s *Server) accept(ln net.Listener) error {
 			if ne, ok := err.(interface{ Temporary() bool }); ok && ne.Temporary() {
 				delay = min(max(2*delay, 5*time.Millisecond), time.Second)
 				s.logger.Warn("moor: accept failed", "err", err, "retry", delay)
-				time.Sleep(delay)
+				select {
+				case <-s.done:
+					return nil
+				case <-time.After(delay):
+				}
 				continue
 			}
 			return err
@@ -482,6 +486,8 @@ func (s *Server) serve(t transport, h Handshake, pre *Identity) {
 		t.close()
 		return
 	}
+	c.ctx, c.cancel = context.WithCancel(s.base)
+	defer c.cancel()
 	if !s.admit(c, authID) {
 		t.close()
 		return
@@ -676,13 +682,13 @@ func (s *Server) handle(c *Conn, f Frame) {
 	}
 	select {
 	case s.sem <- struct{}{}:
-	case <-s.base.Done():
+	case <-c.ctx.Done():
 		return
 	}
 	defer func() { <-s.sem }()
 	c.touch()
 	req := &Request{Frame: f, Conn: c}
-	ctx, cancel := context.WithTimeout(s.base, s.handlerTimeout)
+	ctx, cancel := context.WithTimeout(c.ctx, s.handlerTimeout)
 	var err error
 	returned := false
 	p := errs.Recover(func() { err = s.Handler(ctx, req); returned = true })

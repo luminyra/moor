@@ -285,3 +285,28 @@ type failingPublisher struct{ *dove.Direct }
 func (failingPublisher) Publish(context.Context, ...dove.Message) error {
 	return errors.New("publish failed")
 }
+
+type envelopeRecorder struct {
+	*dove.Direct
+	sizes []int
+}
+
+func (r *envelopeRecorder) Publish(_ context.Context, msgs ...dove.Message) error {
+	for _, m := range msgs {
+		r.sizes = append(r.sizes, int(m.Payload[0])<<8|int(m.Payload[1]))
+	}
+	return nil
+}
+
+func TestChunkRemoteTargets(t *testing.T) {
+	p := new(envelopeRecorder)
+	targets := make([]Target, 1<<16)
+	for i := range targets {
+		targets[i].User = "a"
+	}
+	r := Router{Publisher: p}
+	err := r.publish(t.Context(), targets, []Route{{Node: "b", User: "a"}}, func(b []byte) []byte { return b })
+	if err != nil || !slices.Equal(p.sizes, []int{65535, 1}) {
+		t.Fatal(p.sizes, err)
+	}
+}

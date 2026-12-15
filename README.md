@@ -147,6 +147,8 @@ The identity returned must name the connection's `User` and `Device`, and its `P
 
 ### Answer requests
 
+Closing or aborting a connection cancels its active handler. Successful shutdown cancels the server context. Remote envelopes carry at most 65,535 targets each. The NATS locator backs off between concurrent updates.
+
 The `Handler` receives each Request frame with its connection. Frames of one connection arrive one at a time, in order; frames of different connections run concurrently, at most `MaxConcurrency` at once (128 per CPU by default). A reader waiting for a slot stops reading, which slows that client down through TCP flow control. The context ends after `HandlerTimeout` (30 seconds) or when the server is closed.
 
 ```go

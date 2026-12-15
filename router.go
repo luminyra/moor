@@ -10,7 +10,7 @@ import (
 )
 
 // Router delivers frames to connections anywhere in the cluster. It looks
-// up the routes of the targeted users and publishes one message to the
+// up the routes of the targeted users and publishes one or more messages to the
 // inbox of each node that holds a selected connection, which pushes the
 // frame to its local connections. A service that is not a moor node uses a
 // Router of its own; a node uses Server.Router, which also reaches its own
@@ -117,22 +117,31 @@ func (r *Router) route(ctx context.Context, targets []Target, apply func(*Server
 func (r *Router) publish(ctx context.Context, targets []Target, routes []Route, head func([]byte) []byte) error {
 	var nodes []string
 	byNode := map[string][]int{}
+	byUser := make(map[string][]int)
+	for i, t := range targets {
+		byUser[t.User] = append(byUser[t.User], i)
+	}
+	seen := make(map[struct {
+		node  string
+		index int
+	}]bool)
 	for _, rt := range routes {
 		if r.local != nil && rt.Node == r.local.Node {
 			continue
 		}
-		for i := range targets {
-			t := &targets[i]
-			if !t.match(rt.User, rt.Device, rt.Platform, rt.Session) {
+		for _, i := range byUser[rt.User] {
+			key := struct {
+				node  string
+				index int
+			}{rt.Node, i}
+			if seen[key] || !targets[i].match(rt.User, rt.Device, rt.Platform, rt.Session) {
 				continue
 			}
-			list, ok := byNode[rt.Node]
-			if !ok {
+			seen[key] = true
+			if _, ok := byNode[rt.Node]; !ok {
 				nodes = append(nodes, rt.Node)
 			}
-			if !slices.Contains(list, i) {
-				byNode[rt.Node] = append(list, i)
-			}
+			byNode[rt.Node] = append(byNode[rt.Node], i)
 		}
 	}
 	if len(nodes) == 0 {
@@ -143,13 +152,14 @@ func (r *Router) publish(ctx context.Context, targets []Target, routes []Route, 
 	}
 	msgs := make([]dove.Message, 0, len(nodes))
 	for _, node := range nodes {
-		idx := byNode[node]
-		b := head(nil)
-		b = binary.BigEndian.AppendUint16(b, uint16(len(idx)))
-		for _, i := range idx {
-			b = appendTarget(b, &targets[i])
+		for idx := range slices.Chunk(byNode[node], 1<<16-1) {
+			b := head(nil)
+			b = binary.BigEndian.AppendUint16(b, uint16(len(idx)))
+			for _, i := range idx {
+				b = appendTarget(b, &targets[i])
+			}
+			msgs = append(msgs, dove.Message{Topic: node, Payload: b})
 		}
-		msgs = append(msgs, dove.Message{Topic: node, Payload: b})
 	}
 	return r.Publisher.Publish(ctx, msgs...)
 }

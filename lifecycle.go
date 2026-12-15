@@ -51,6 +51,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		err = s.inbox.Shutdown(ctx)
 	}
 	s.loops.Wait()
+	s.cancel()
 	return err
 }
 

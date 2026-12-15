@@ -443,3 +443,12 @@ func TestKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestConflictBackoff(t *testing.T) {
+	l, f, _ := newTestLocator(t)
+	f.conflicts = 3
+	start := time.Now()
+	if err := l.Register(t.Context(), time.Minute, moor.Route{User: "a", Device: "phone", Session: "1", Node: "n"}); err != nil || time.Since(start) < 7*time.Millisecond {
+		t.Fatal(time.Since(start), err)
+	}
+}

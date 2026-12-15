@@ -265,7 +265,14 @@ func (l *Locator) get(ctx context.Context, user string) ([]route, uint64, error)
 // changed, retrying when another writer got there first.
 func (l *Locator) update(ctx context.Context, user string, change func([]route, time.Time) ([]route, bool)) error {
 	key := encodeKey(user)
-	for range maxAttempts {
+	for attempt := range maxAttempts {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Millisecond << min(attempt-1, 5)):
+			}
+		}
 		cur, rev, err := l.get(ctx, user)
 		if err != nil {
 			return err

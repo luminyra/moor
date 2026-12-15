@@ -629,3 +629,41 @@ func (failingBroker) Listen(string, string) (dove.Receiver, error) {
 func (failingBroker) Close() error { return nil }
 
 func bufioReader(conn net.Conn) *bufio.Reader { return bufio.NewReader(conn) }
+
+func TestAbortCancelsHandler(t *testing.T) {
+	started := make(chan *Conn, 1)
+	stopped := make(chan error, 1)
+	s := start(t, &Server{Handler: func(ctx context.Context, r *Request) error {
+		started <- r.Conn
+		<-ctx.Done()
+		stopped <- ctx.Err()
+		return ctx.Err()
+	}})
+	client := connect(t, s, "bob/phone")
+	client.send(Frame{Kind: KindRequest, ID: 1})
+	c := <-started
+	c.abort(ReasonNormal)
+	select {
+	case err := <-stopped:
+		if err != context.Canceled {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("handler outlived connection")
+	}
+}
+
+func TestShutdownCancelsBase(t *testing.T) {
+	s := start(t, &Server{})
+	if err := s.Shutdown(t.Context()); err != nil || s.base.Err() != context.Canceled {
+		t.Fatal(err, s.base.Err())
+	}
+}
+
+func TestStopInterruptsAcceptRetry(t *testing.T) {
+	s := &Server{logger: slog.New(slog.DiscardHandler), done: make(chan struct{})}
+	close(s.done)
+	if err := s.accept(&brokenListener{}); err != nil {
+		t.Fatal(err)
+	}
+}
