@@ -1,4 +1,4 @@
-<img align="right" src="https://images.luminyra.dev/luminyra/github/moor/logo-v4.webp" alt="A striped lifebuoy." width="96" height="96">
+<img align="right" src="https://images.luminyra.dev/luminyra/github/moor/logo-v5.webp" alt="A coral rope tied around a dark mooring cleat." width="96" height="96">
 
 # moor
 
