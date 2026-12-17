@@ -10,7 +10,7 @@ require (
 )
 
 require (
-	github.com/luminyra/codec v0.4.0 // indirect
+	github.com/luminyra/codec v0.5.0 // indirect
 	github.com/luminyra/coll v0.1.2 // indirect
 	github.com/luminyra/fp v0.3.0 // indirect
 	github.com/luminyra/resil v0.6.1 // indirect

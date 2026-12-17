@@ -1,6 +1,6 @@
 module github.com/luminyra/moor/nats
 
-go 1.27
+go 1.27.0
 
 require (
 	github.com/luminyra/moor v0.4.0
@@ -8,8 +8,8 @@ require (
 )
 
 require (
-	github.com/klauspost/compress v1.20.0 // indirect
-	github.com/luminyra/codec v0.4.0 // indirect
+	github.com/klauspost/compress v1.21.0 // indirect
+	github.com/luminyra/codec v0.5.0 // indirect
 	github.com/luminyra/coll v0.1.2 // indirect
 	github.com/luminyra/conc v0.4.0 // indirect
 	github.com/luminyra/dove v0.5.0 // indirect
@@ -18,8 +18,8 @@ require (
 	github.com/luminyra/resil v0.6.1 // indirect
 	github.com/luminyra/rx v0.3.0 // indirect
 	github.com/luminyra/trans/ws v0.5.0 // indirect
-	github.com/nats-io/nkeys v0.4.16 // indirect
+	github.com/nats-io/nkeys v0.5.1 // indirect
 	github.com/nats-io/nuid v1.0.1 // indirect
-	golang.org/x/crypto v0.57.0 // indirect
-	golang.org/x/sys v0.48.0 // indirect
+	golang.org/x/crypto v0.61.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 )
