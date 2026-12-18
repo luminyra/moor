@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-18
+
+Released as `v0.4.1`.
+
 ### Fixed
 
 - `Close`, and `Shutdown` when its context ends first, remove the routes of the connections they close instead of leaving them to point at the stopped node until `RouteTTL`.
