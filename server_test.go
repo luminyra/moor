@@ -580,6 +580,25 @@ func TestShutdownDeadlineForcesClose(t *testing.T) {
 	}
 }
 
+func TestCloseRemovesRoutes(t *testing.T) {
+	loc := &MemoryLocator{}
+	s := start(t, &Server{Node: "a", Locator: loc})
+	connect(t, s, "alice/phone")
+	connect(t, s, "bob/phone")
+	if routes, err := loc.Lookup(t.Context(), "alice", "bob"); err != nil || len(routes) != 2 {
+		t.Fatalf("routes %+v %v", routes, err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	if routes, err := loc.Lookup(t.Context(), "alice", "bob"); err != nil || len(routes) != 0 {
+		t.Fatalf("routes left %+v %v", routes, err)
+	}
+}
+
 func TestShutdownWaitsForClients(t *testing.T) {
 	s := start(t, &Server{})
 	c := connect(t, s, "alice/phone")

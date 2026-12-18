@@ -55,8 +55,8 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	return err
 }
 
-// Close closes every connection and listener at once, without Close frames,
-// and leaves the routes to lapse.
+// Close closes every connection and listener at once, without Close frames.
+// Each connection still removes its route as it ends.
 func (s *Server) Close() error {
 	if !s.stop() {
 		return nil

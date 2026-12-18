@@ -722,8 +722,11 @@ func (s *Server) end(c *Conn) {
 	if s.reg.Load().remove(c) {
 		s.count.Add(-1)
 	}
-	if s.Locator != nil && s.base.Err() == nil {
-		ctx, cancel := context.WithTimeout(s.base, s.writeTimeout)
+	if s.Locator != nil {
+		// Close cancels s.base before the connections end; their routes are
+		// removed all the same, so that they do not point at a stopped node
+		// until they lapse.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(s.base), s.writeTimeout)
 		if err := s.Locator.Unregister(ctx, c.route()); err != nil {
 			s.logger.Warn("moor: route removal failed", "user", c.id.User, "err", err)
 		}

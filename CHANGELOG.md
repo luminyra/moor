@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `Close`, and `Shutdown` when its context ends first, remove the routes of the connections they close instead of leaving them to point at the stopped node until `RouteTTL`.
+
 ## [nats 0.2.1] - 2026-12-15
 
 Released as `nats/v0.2.1`.
