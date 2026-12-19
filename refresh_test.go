@@ -213,6 +213,12 @@ func TestBackgroundRaces(t *testing.T) {
 	s := start(t, &Server{Node: "a", Locator: loc})
 	c := connect(t, s, "alice/phone")
 	conn := s.collect([]Target{{User: "alice"}})[0]
+	// The welcome goes out before the first registration: wait for it, or
+	// it may take the hook and lease the route after leased.Store(0).
+	eventually(t, func() bool {
+		routes, _ := loc.Lookup(t.Context(), "alice")
+		return len(routes) == 1 && conn.leased.Load() != 0
+	})
 
 	// SetBackground during a janitor refresh: the refresh registers the
 	// route again with the new flag.
