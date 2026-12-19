@@ -3,7 +3,7 @@ module github.com/luminyra/moor/nats
 go 1.27.0
 
 require (
-	github.com/luminyra/moor v0.4.0
+	github.com/luminyra/moor v0.4.1
 	github.com/nats-io/nats.go v1.56.0
 )
 
