@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [nats 0.2.2] - 2026-12-19
+
+Released as `nats/v0.2.2`.
+
+### Changed
+
+- nats requires moor v0.4.1.
+
 ## [0.4.1] - 2026-12-18
 
 Released as `v0.4.1`.
