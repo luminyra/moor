@@ -11,6 +11,7 @@
 package nats
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json/v2"
@@ -32,7 +33,7 @@ type Config struct {
 	// JetStream is the application's JetStream context. Required.
 	JetStream jetstream.JetStream `json:"-"`
 	// Bucket names the key-value bucket, which NewLocator creates or
-	// updates. Empty selects moor_routes.
+	// updates and OpenLocator expects to exist. Empty selects moor_routes.
 	Bucket string `json:"bucket" env:"NATS_ROUTES_BUCKET" default:"moor_routes"`
 	// Replicas is the bucket's replication factor. Zero selects one.
 	Replicas int `json:"replicas" env:"NATS_ROUTES_REPLICAS" default:"1"`
@@ -67,21 +68,12 @@ const maxAttempts = 16
 var errConflict = errors.New("moor/nats: too many concurrent updates")
 
 // NewLocator creates or updates the bucket and returns a Locator on it.
+// Use it on the nodes that own the bucket; a process that only looks
+// routes up or watches them uses OpenLocator.
 func NewLocator(ctx context.Context, cfg Config) (*Locator, error) {
-	if cfg.JetStream == nil {
-		return nil, errors.New("moor/nats: JetStream is required")
-	}
-	if cfg.Bucket == "" {
-		cfg.Bucket = "moor_routes"
-	}
-	if cfg.Replicas <= 0 {
-		cfg.Replicas = 1
-	}
-	if cfg.MarkerTTL <= 0 {
-		cfg.MarkerTTL = 15 * time.Minute
-	}
-	if cfg.Concurrency <= 0 {
-		cfg.Concurrency = 32
+	cfg, err := cfg.withDefaults()
+	if err != nil {
+		return nil, err
 	}
 	kv, err := cfg.JetStream.CreateOrUpdateKeyValue(ctx, jetstream.KeyValueConfig{
 		Bucket:         cfg.Bucket,
@@ -93,7 +85,46 @@ func NewLocator(ctx context.Context, cfg Config) (*Locator, error) {
 	if err != nil {
 		return nil, fmt.Errorf("moor/nats: bucket %s: %w", cfg.Bucket, err)
 	}
-	return &Locator{kv: kv, js: cfg.JetStream, cfg: cfg, prefix: "$KV." + cfg.Bucket + ".", now: time.Now}, nil
+	return newLocator(kv, cfg), nil
+}
+
+// OpenLocator returns a Locator on an existing bucket without creating or
+// updating it, so it neither changes the bucket's replicas or marker TTL
+// nor needs permission to manage the stream: only to read its info and
+// keys. Use it in processes that look routes up or watch them, such as
+// backends that deliver through the nodes; Replicas is ignored. When the
+// bucket does not exist yet, the error wraps jetstream.ErrBucketNotFound.
+func OpenLocator(ctx context.Context, cfg Config) (*Locator, error) {
+	cfg, err := cfg.withDefaults()
+	if err != nil {
+		return nil, err
+	}
+	kv, err := cfg.JetStream.KeyValue(ctx, cfg.Bucket)
+	if err != nil {
+		return nil, fmt.Errorf("moor/nats: bucket %s: %w", cfg.Bucket, err)
+	}
+	return newLocator(kv, cfg), nil
+}
+
+func (cfg Config) withDefaults() (Config, error) {
+	if cfg.JetStream == nil {
+		return cfg, errors.New("moor/nats: JetStream is required")
+	}
+	cfg.Bucket = cmp.Or(cfg.Bucket, "moor_routes")
+	if cfg.Replicas <= 0 {
+		cfg.Replicas = 1
+	}
+	if cfg.MarkerTTL <= 0 {
+		cfg.MarkerTTL = 15 * time.Minute
+	}
+	if cfg.Concurrency <= 0 {
+		cfg.Concurrency = 32
+	}
+	return cfg, nil
+}
+
+func newLocator(kv jetstream.KeyValue, cfg Config) *Locator {
+	return &Locator{kv: kv, js: cfg.JetStream, cfg: cfg, prefix: "$KV." + cfg.Bucket + ".", now: time.Now}
 }
 
 // entry is the value of a user's key.
@@ -164,7 +195,8 @@ func (l *Locator) Lookup(ctx context.Context, users ...string) ([]moor.Route, er
 
 // Watch calls fn with the live routes of every user, from the current
 // values, then for each change until ctx ends. A key that lapsed or was
-// removed reports no routes.
+// removed reports no routes; a value that cannot be decoded is skipped
+// rather than reported as no routes, and the next write replaces it.
 func (l *Locator) Watch(ctx context.Context, fn func(user string, routes []moor.Route)) error {
 	w, err := l.kv.WatchAll(ctx)
 	if err != nil {
@@ -192,10 +224,11 @@ func (l *Locator) Watch(ctx context.Context, fn func(user string, routes []moor.
 			var routes []moor.Route
 			if e.Operation() == jetstream.KeyValuePut {
 				var v entry
-				if json.Unmarshal(e.Value(), &v) == nil {
-					for _, r := range live(v.Routes, l.now()) {
-						routes = append(routes, r.public(user))
-					}
+				if json.Unmarshal(e.Value(), &v) != nil {
+					continue
+				}
+				for _, r := range live(v.Routes, l.now()) {
+					routes = append(routes, r.public(user))
 				}
 			}
 			fn(user, routes)
@@ -333,8 +366,8 @@ func conflict(err error) bool {
 	if errors.Is(err, jetstream.ErrKeyExists) || errors.Is(err, jetstream.ErrKeyRevisionMismatch) {
 		return true
 	}
-	var api *jetstream.APIError
-	return errors.As(err, &api) && (api.ErrorCode == jetstream.JSErrCodeStreamWrongLastSequence ||
+	api, ok := errors.AsType[*jetstream.APIError](err)
+	return ok && (api.ErrorCode == jetstream.JSErrCodeStreamWrongLastSequence ||
 		api.ErrorCode == jetstream.JSErrCodeStreamWrongLastSequenceConstant)
 }
 

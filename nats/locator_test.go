@@ -45,6 +45,7 @@ type fakeKV struct {
 	conflicts int // writes to fail with a conflict before the next succeeds
 	cfg       jetstream.KeyValueConfig
 	failNew   error
+	opened    string // bucket of the last KeyValue
 }
 
 func newFakeKV() *fakeKV { return &fakeKV{keys: map[string]*fakeEntry{}} }
@@ -61,6 +62,18 @@ func (f fakeJS) PublishMsg(ctx context.Context, m *natsgo.Msg, opts ...jetstream
 
 func (f fakeJS) CreateOrUpdateKeyValue(ctx context.Context, cfg jetstream.KeyValueConfig) (jetstream.KeyValue, error) {
 	return f.kv.CreateOrUpdateKeyValue(ctx, cfg)
+}
+
+func (f fakeJS) KeyValue(ctx context.Context, bucket string) (jetstream.KeyValue, error) {
+	return f.kv.open(bucket)
+}
+
+func (f *fakeKV) open(bucket string) (jetstream.KeyValue, error) {
+	f.opened = bucket
+	if f.failNew != nil {
+		return nil, f.failNew
+	}
+	return f, nil
 }
 
 func (f *fakeKV) CreateOrUpdateKeyValue(_ context.Context, cfg jetstream.KeyValueConfig) (jetstream.KeyValue, error) {
@@ -200,6 +213,35 @@ func TestNewLocator(t *testing.T) {
 	}
 	if f.cfg.Bucket != "b" || f.cfg.Replicas != 3 || f.cfg.LimitMarkerTTL != time.Minute {
 		t.Fatalf("config %+v", f.cfg)
+	}
+}
+
+func TestOpenLocator(t *testing.T) {
+	if _, err := OpenLocator(t.Context(), Config{}); err == nil {
+		t.Fatal("no JetStream")
+	}
+	f := newFakeKV()
+	f.failNew = jetstream.ErrBucketNotFound
+	if _, err := OpenLocator(t.Context(), Config{JetStream: fakeJS{kv: f}}); !errors.Is(err, jetstream.ErrBucketNotFound) {
+		t.Fatalf("missing bucket: %v", err)
+	}
+	f.failNew = nil
+	l, err := OpenLocator(t.Context(), Config{JetStream: fakeJS{kv: f}, Replicas: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.opened != "moor_routes" || f.cfg.Bucket != "" {
+		t.Fatalf("opened %q, created %+v", f.opened, f.cfg)
+	}
+	if err := l.Register(t.Context(), time.Minute, moor.Route{User: "alice", Device: "phone", Session: "s1", Node: "a"}); err != nil {
+		t.Fatal(err)
+	}
+	routes, err := l.Lookup(t.Context(), "alice")
+	if err != nil || len(routes) != 1 {
+		t.Fatalf("lookup %v %v", routes, err)
+	}
+	if f.cfg.Bucket != "" {
+		t.Fatal("OpenLocator updated the bucket")
 	}
 }
 
@@ -388,10 +430,11 @@ func TestWatch(t *testing.T) {
 	l.Unregister(ctx, moor.Route{User: "alice", Device: "phone", Session: "s1"})
 	expect(change{"alice", 0})
 	f.mu.Lock()
-	f.watchers[0].ch <- &fakeEntry{key: "=!!", op: jetstream.KeyValuePut} // undecodable key
-	f.watchers[0].ch <- &fakeEntry{key: "carol", op: jetstream.KeyValuePut, value: []byte("{")}
+	f.watchers[0].ch <- &fakeEntry{key: "=!!", op: jetstream.KeyValuePut}                       // undecodable key
+	f.watchers[0].ch <- &fakeEntry{key: "carol", op: jetstream.KeyValuePut, value: []byte("{")} // undecodable value: skipped
+	f.watchers[0].ch <- &fakeEntry{key: "dave", op: jetstream.KeyValueDelete}
 	f.mu.Unlock()
-	expect(change{"carol", 0})
+	expect(change{"dave", 0})
 	cancel()
 	if err := <-done; !errors.Is(err, context.Canceled) {
 		t.Fatal(err)

@@ -5,6 +5,7 @@ package nats_test
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"os"
 	"sync"
@@ -30,6 +31,9 @@ func TestIntegrationLocator(t *testing.T) {
 		t.Fatal(err)
 	}
 	bucket := "moor_it_" + rand.Text()[:8]
+	if _, err := nats.OpenLocator(ctx, nats.Config{JetStream: js, Bucket: bucket}); !errors.Is(err, jetstream.ErrBucketNotFound) {
+		t.Fatalf("open before create: %v", err)
+	}
 	l, err := nats.NewLocator(ctx, nats.Config{JetStream: js, Bucket: bucket, MarkerTTL: time.Minute})
 	if err != nil {
 		t.Fatal(err)
@@ -129,4 +133,24 @@ func TestIntegrationLocator(t *testing.T) {
 	}
 	lookup("bob@example.com", 1)
 	watched("bob@example.com", 1)
+
+	// A reader opens the bucket without changing it.
+	reader, err := nats.OpenLocator(ctx, nats.Config{JetStream: js, Bucket: bucket, Replicas: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if routes, err := reader.Lookup(ctx, "bob@example.com"); err != nil || len(routes) != 1 {
+		t.Fatalf("reader lookup: %v %v", routes, err)
+	}
+	kv, err := js.KeyValue(ctx, bucket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, err := kv.Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info := status.(*jetstream.KeyValueBucketStatus).StreamInfo(); info.Config.Replicas != 1 {
+		t.Fatalf("replicas %d after OpenLocator", info.Config.Replicas)
+	}
 }

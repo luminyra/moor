@@ -150,6 +150,13 @@ func TestBackground(t *testing.T) {
 		}
 		return routes[0].Background
 	}
+	expires := func() time.Time {
+		routes, _ := loc.Lookup(t.Context(), "alice")
+		if len(routes) != 1 {
+			return time.Time{}
+		}
+		return routes[0].Expires
+	}
 	if background() {
 		t.Fatal("a new connection is in the background")
 	}
@@ -162,7 +169,8 @@ func TestBackground(t *testing.T) {
 		t.Fatal("flag not set")
 	}
 	// Refreshes keep the flag, and frames still arrive.
-	time.Sleep(time.Second)
+	first := expires()
+	eventually(t, func() bool { return expires().Sub(first) > 300*time.Millisecond })
 	if !background() || s.Push(Frame{Kind: KindPush}, Target{User: "alice"}) != 1 {
 		t.Fatal("background route lost")
 	}

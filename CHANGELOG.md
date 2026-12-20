@@ -6,6 +6,23 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [nats 0.3.0] - 2026-12-20
+
+Released as `nats/v0.3.0`.
+
+### Added
+
+- nats: `OpenLocator` opens an existing route bucket without creating or updating it, for processes that only look routes up or watch them. Unlike `NewLocator`, it does not reset the bucket's replicas or marker TTL and needs no permission to manage the stream.
+
+### Changed
+
+- nats: `Watch` skips a value it cannot decode instead of reporting the user as having no routes.
+
+### Documentation
+
+- Policies fail open when the locator lookup fails: only the node's own devices count and the connection is admitted.
+- Route refresh tests wait for a refresh instead of sleeping past the TTL.
+
 ## [nats 0.2.2] - 2026-12-19
 
 Released as `nats/v0.2.2`.

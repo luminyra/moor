@@ -181,7 +181,7 @@ node.Policies = []moor.Policy{
 }
 ```
 
-A device that connects again always replaces its previous connection, which gets a Close frame with `ReasonReplaced`. When a policy's limit is exceeded, the oldest connections on its platforms close with `ReasonDeviceLimit`, or, with `Reject`, the new connection is refused with that reason. Empty `Platforms` covers every platform. With a `Locator`, policies count the user's devices on every node and close those on other nodes through the broker. Two devices that sign in at the same instant on different nodes may both be admitted; the next sign-in corrects it.
+A device that connects again always replaces its previous connection, which gets a Close frame with `ReasonReplaced`. When a policy's limit is exceeded, the oldest connections on its platforms close with `ReasonDeviceLimit`, or, with `Reject`, the new connection is refused with that reason. Empty `Platforms` covers every platform. With a `Locator`, policies count the user's devices on every node and close those on other nodes through the broker. Two devices that sign in at the same instant on different nodes may both be admitted; the next sign-in corrects it. When the locator lookup fails, policies fail open: they count only this node's devices and admit the connection, and `Logger` records the failure.
 
 ### Push and kick
 
@@ -232,6 +232,8 @@ Delivery is at most once. A frame is lost when a route is stale, when a node's i
 ### Run a cluster on NATS
 
 `moor/nats.NewLocator` creates or updates a JetStream key-value bucket, `moor_routes` by default, with `LimitMarkerTTL`, which needs NATS Server 2.11 or later. Each user has one key, holding the user's routes as JSON, so a lookup is one read. Writes compare the key's revision and retry on conflict, so nodes registering devices of one user at once do not overwrite each other. Each write sets the message TTL to the latest expiry of the key's routes: when no node refreshes a user's routes, the server deletes the key and leaves a marker for `MarkerTTL`. User IDs of letters, digits, `-` and `_` are keys as they are; others are `=` and their unpadded base64url. JetStream domains and API prefixes are not supported.
+
+A process that only looks routes up, watches them or delivers through the nodes, such as a backend, uses `moor/nats.OpenLocator` instead: it opens the existing bucket without creating or updating it, so it never changes the replicas or marker TTL the nodes set and needs no permission to manage the stream. It fails with an error wrapping `jetstream.ErrBucketNotFound` until a node has created the bucket. Watch skips a value it cannot decode instead of reporting the user offline.
 
 Nodes refresh their routes every third of `RouteTTL` (2 minutes by default), one write per user, spread over time by the janitor. At 500,000 connections per node that is about 12,500 writes per second per node; raise `RouteTTL` for fewer writes and slower cleanup after a crash.
 
@@ -371,7 +373,7 @@ A route says that a user's device is connected to a node, with its session, plat
 | Push and kick locally | `Server.Push`, `Server.Kick`, `Target`, `Conn.Send`, `Conn.Close`, `Reason.Reconnect` |
 | Mark background apps | `Conn.SetBackground`, `Conn.Background`, `Route.Background` |
 | Deliver across nodes | `Router.Deliver`, `Router.DeliverRoutes`, `Router.Kick`, `Server.Router` |
-| Record routes | `Locator`, `Watcher`, `Route`, `MemoryLocator`, `moor/nats.NewLocator` |
+| Record routes | `Locator`, `Watcher`, `Route`, `MemoryLocator`, `moor/nats.NewLocator`, `moor/nats.OpenLocator` |
 | Observe | `Server.Observe`, `Event`, `EventKind`, `Server.Stats` |
 | Encode frames in Go clients and tests | `Frame`, `Kind`, `Flags`, `Reason`, `AppendFrame`, `ParseFrame`, `ReadFrame`, `CloseFrame`, `ParseClose`, `Welcome`, `AppendWelcome`, `ParseWelcome`, `AppendExpiry`, `ParseExpiry` |
 

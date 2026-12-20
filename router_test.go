@@ -185,11 +185,16 @@ func TestRouteRefreshAndRemoval(t *testing.T) {
 	loc := &MemoryLocator{}
 	s := start(t, &Server{Node: "a", Locator: loc, RouteTTL: 300 * time.Millisecond})
 	c := connect(t, s, "alice/phone")
-	time.Sleep(time.Second)
 	routes, _ := loc.Lookup(t.Context(), "alice")
 	if len(routes) != 1 || routes[0].Node != "a" || routes[0].Session != c.welcome.Session {
 		t.Fatalf("routes %+v", routes)
 	}
+	// The route outlives its TTL because it is refreshed.
+	first := routes[0].Expires
+	eventually(t, func() bool {
+		routes, _ := loc.Lookup(t.Context(), "alice")
+		return len(routes) == 1 && routes[0].Expires.Sub(first) > 300*time.Millisecond
+	})
 	c.close()
 	eventually(t, func() bool {
 		routes, _ := loc.Lookup(t.Context(), "alice")

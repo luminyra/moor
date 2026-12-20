@@ -16,6 +16,10 @@ import (
 //		{Platforms: []string{"android", "ios"}, Max: 1},
 //		{Platforms: []string{"macos", "windows"}, Max: 1},
 //	}
+//
+// With a Locator, policies count the user's devices on every node. When the
+// lookup fails they fail open: only this node's devices count, the
+// connection is admitted and Server.Logger records the failure.
 type Policy struct {
 	// Platforms are counted together. Empty means every platform.
 	Platforms []string
