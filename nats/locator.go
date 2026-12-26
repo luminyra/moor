@@ -151,7 +151,7 @@ func (l *Locator) Register(ctx context.Context, ttl time.Duration, routes ...moo
 		return l.update(ctx, user, func(cur []route, now time.Time) ([]route, bool) {
 			for _, r := range rs {
 				i := slices.IndexFunc(cur, func(o route) bool { return o.Device == r.Device })
-				if i >= 0 && cur[i].Session != r.Session && cur[i].Since.After(r.Since) {
+				if i >= 0 && cur[i].Since.After(r.Since) {
 					continue // A newer connection of the device holds the route.
 				}
 				nr := route{Device: r.Device, Platform: r.Platform, Session: r.Session, Node: r.Node, Since: r.Since,
@@ -167,13 +167,16 @@ func (l *Locator) Register(ctx context.Context, ttl time.Duration, routes ...moo
 	})
 }
 
-// Unregister removes the routes whose device and session match.
+// Unregister removes the routes whose device and session match, but for those
+// with a later Since, which are of a newer connection of the session.
 func (l *Locator) Unregister(ctx context.Context, routes ...moor.Route) error {
 	return l.perUser(ctx, routes, func(user string, rs []moor.Route) error {
 		return l.update(ctx, user, func(cur []route, _ time.Time) ([]route, bool) {
 			n := len(cur)
 			cur = slices.DeleteFunc(cur, func(o route) bool {
-				return slices.ContainsFunc(rs, func(r moor.Route) bool { return r.Device == o.Device && r.Session == o.Session })
+				return slices.ContainsFunc(rs, func(r moor.Route) bool {
+					return r.Device == o.Device && r.Session == o.Session && !o.Since.After(r.Since)
+				})
 			})
 			return cur, len(cur) != n
 		})

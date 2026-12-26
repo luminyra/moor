@@ -495,3 +495,26 @@ func TestConflictBackoff(t *testing.T) {
 		t.Fatal(time.Since(start), err)
 	}
 }
+
+// TestReconnectedSession has a session connect anew before its connection of
+// before has ended, which then leaves the route of the new one alone.
+func TestReconnectedSession(t *testing.T) {
+	l, _, _ := newTestLocator(t)
+	ctx := t.Context()
+	old := moor.Route{User: "ada", Device: "phone", Session: "s", Node: "a", Since: time.Now()}
+	fresh := old
+	fresh.Node, fresh.Since = "b", old.Since.Add(time.Second)
+	if err := errors.Join(l.Register(ctx, time.Minute, old), l.Register(ctx, time.Minute, fresh),
+		l.Register(ctx, time.Minute, old), l.Unregister(ctx, old)); err != nil {
+		t.Fatal(err)
+	}
+	if routes, err := l.Lookup(ctx, "ada"); err != nil || len(routes) != 1 || routes[0].Node != "b" {
+		t.Fatalf("routes %+v, %v", routes, err)
+	}
+	if err := l.Unregister(ctx, fresh); err != nil {
+		t.Fatal(err)
+	}
+	if routes, err := l.Lookup(ctx, "ada"); err != nil || len(routes) != 0 {
+		t.Fatalf("routes %+v, %v", routes, err)
+	}
+}

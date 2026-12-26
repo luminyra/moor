@@ -64,7 +64,9 @@ type Locator interface {
 	// flag, unless that one has a later Since, so that a stale refresh does
 	// not undo a reconnection.
 	Register(ctx context.Context, ttl time.Duration, routes ...Route) error
-	// Unregister removes each route whose user, device and session match.
+	// Unregister removes each route whose user, device and session match,
+	// unless it has a later Since: a session that reconnected before its
+	// connection of before ended keeps the route of the new one.
 	Unregister(ctx context.Context, routes ...Route) error
 	// Lookup returns the live routes of the users.
 	Lookup(ctx context.Context, users ...string) ([]Route, error)
@@ -120,7 +122,7 @@ func (m *MemoryLocator) Register(ctx context.Context, ttl time.Duration, routes 
 		case i < 0:
 			list = append(list, r)
 			changed[r.User] = true
-		case list[i].Session != r.Session && list[i].Since.After(r.Since):
+		case list[i].Since.After(r.Since):
 			// A newer connection of the device holds the route.
 		default:
 			if list[i].Session != r.Session || list[i].Node != r.Node || list[i].Background != r.Background {
@@ -146,7 +148,7 @@ func (m *MemoryLocator) Unregister(ctx context.Context, routes ...Route) error {
 	for _, r := range routes {
 		list := m.users[r.User]
 		n := len(list)
-		list = slices.DeleteFunc(list, func(o Route) bool { return o.Device == r.Device && o.Session == r.Session })
+		list = slices.DeleteFunc(list, func(o Route) bool { return o.Device == r.Device && o.Session == r.Session && !o.Since.After(r.Since) })
 		if len(list) == 0 {
 			delete(m.users, r.User)
 		} else {

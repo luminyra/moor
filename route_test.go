@@ -143,3 +143,41 @@ func TestMemoryLocatorSlowWatcher(t *testing.T) {
 	m.watchers = map[*memoryWatch]struct{}{{ch: make(chan string)}: {}}
 	m.Register(t.Context(), time.Minute, Route{User: "u", Device: "d"}) // dropped, not blocked
 }
+
+// TestRouteOfReconnectedSession has a session connect anew while its
+// connection of before is still there, as a phone does that changes networks.
+func TestRouteOfReconnectedSession(t *testing.T) {
+	m, ctx := &MemoryLocator{}, t.Context()
+	old := Route{User: "ada", Device: "phone", Session: "s", Node: "a", Since: time.Now()}
+	fresh := old
+	fresh.Node, fresh.Since = "b", old.Since.Add(time.Second)
+	node := func() string {
+		t.Helper()
+		routes, err := m.Lookup(ctx, "ada")
+		if err != nil || len(routes) > 1 {
+			t.Fatal(routes, err)
+		}
+		if len(routes) == 0 {
+			return ""
+		}
+		return routes[0].Node
+	}
+	for _, step := range []struct {
+		do   func() error
+		what string
+		want string
+	}{
+		{func() error { return m.Register(ctx, time.Minute, old) }, "connected", "a"},
+		{func() error { return m.Register(ctx, time.Minute, fresh) }, "connected anew", "b"},
+		{func() error { return m.Register(ctx, time.Minute, old) }, "a refresh of the old one", "b"},
+		{func() error { return m.Unregister(ctx, old) }, "the end of the old one", "b"},
+		{func() error { return m.Unregister(ctx, fresh) }, "the end of the new one", ""},
+	} {
+		if err := step.do(); err != nil {
+			t.Fatal(err)
+		}
+		if got := node(); got != step.want {
+			t.Fatalf("after %s: %q, want %q", step.what, got, step.want)
+		}
+	}
+}

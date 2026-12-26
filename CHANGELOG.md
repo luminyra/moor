@@ -6,6 +6,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- A session that reconnects before its connection of before has ended, as a phone does that changes networks, keeps its route. The end of the old connection removed the route of the new one, which got no pushes until its next refresh, and a refresh of the old one replaced it. `Locator.Unregister` and `Register` now leave a route with a later `Since` alone, also within a session; both `MemoryLocator` and moor/nats do.
+
 ## [nats 0.3.0] - 2026-12-20
 
 Released as `nats/v0.3.0`.

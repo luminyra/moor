@@ -103,7 +103,7 @@ func TestIntegrationLocator(t *testing.T) {
 	wg.Wait()
 	lookup("alice", 11)
 	for i := range 10 {
-		if err := l.Unregister(ctx, moor.Route{User: "alice", Device: fmt.Sprint("d", i), Session: fmt.Sprint(i)}); err != nil {
+		if err := l.Unregister(ctx, moor.Route{User: "alice", Device: fmt.Sprint("d", i), Session: fmt.Sprint(i), Since: since}); err != nil {
 			t.Fatal(err)
 		}
 	}
