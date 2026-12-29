@@ -610,7 +610,7 @@ func (s *Server) admit(c *Conn, authID uint32) bool {
 		}
 		cancel()
 	}
-	s.observe(Event{Kind: Connected, Identity: c.id, Transport: c.transport, RemoteAddr: c.remote})
+	s.observe(Event{Kind: Connected, Since: c.since, Identity: c.id, Transport: c.transport, RemoteAddr: c.remote})
 	return true
 }
 
@@ -735,7 +735,7 @@ func (s *Server) end(c *Conn) {
 	c.mu.Lock()
 	reason := c.reason
 	c.mu.Unlock()
-	s.observe(Event{Kind: Disconnected, Identity: c.Identity(), Transport: c.transport, RemoteAddr: c.remote,
+	s.observe(Event{Kind: Disconnected, Since: c.since, Identity: c.Identity(), Transport: c.transport, RemoteAddr: c.remote,
 		Reason: reason, Duration: time.Since(c.since)})
 }
 
@@ -774,6 +774,23 @@ func (s *Server) Kick(reason Reason, text string, targets ...Target) int {
 		c.Close(reason, text)
 	}
 	return len(conns)
+}
+
+// KickConnection closes only the local connection recorded by a Connected
+// event. It returns false for an incomplete selector or a stale connection.
+// Pass the event's Identity and Since unchanged to guard against reconnects
+// with the same user, device and session.
+func (s *Server) KickConnection(reason Reason, text string, id Identity, since time.Time) bool {
+	if id.User == "" || id.Device == "" || id.Session == "" || since.IsZero() {
+		return false
+	}
+	for _, c := range s.collect([]Target{{User: id.User, Device: id.Device, Session: id.Session}}) {
+		if c.Since().Equal(since) {
+			c.Close(reason, text)
+			return true
+		}
+	}
+	return false
 }
 
 // collect returns the connections that targets select, each once.

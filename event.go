@@ -56,6 +56,9 @@ type Event struct {
 	// Err is the cause of a Refused or RefreshFailed event, when there is
 	// one.
 	Err error
+	// Since identifies the accepted connection on Connected and
+	// Disconnected events, even when a reconnect reuses its session.
+	Since time.Time
 	// Duration is how long a Disconnected connection lasted.
 	Duration time.Duration
 	// Count is the number of messages of a Dropped event.

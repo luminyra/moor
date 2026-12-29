@@ -6,6 +6,14 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
+Released as `v0.5.0`.
+
+### Added
+
+- Expose the connection start time on events and let operators disconnect a specific connection without kicking a replacement session.
+
 ## [0.4.3, nats 0.3.2] - 2026-12-29
 
 Released as `v0.4.3`, `nats/v0.3.2`.

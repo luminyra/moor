@@ -686,3 +686,33 @@ func TestStopInterruptsAcceptRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestKickConnectionDoesNotFollowReconnect(t *testing.T) {
+	ev := newEvents()
+	id := Identity{User: "alice", Device: "phone", Session: "same"}
+	s := start(t, &Server{Observe: ev.observe, Auth: AuthFunc(func(context.Context, Handshake) (Identity, error) {
+		return id, nil
+	})})
+	first := connect(t, s, "token")
+	old := ev.wait(t, Connected)
+	first.send(Frame{Kind: KindClose})
+	first.expectClose(ReasonNormal)
+	if gone := ev.wait(t, Disconnected); old.Since.IsZero() || !gone.Since.Equal(old.Since) {
+		t.Fatal("missing or mismatched connection time")
+	}
+	next := connect(t, s, "token")
+	current := ev.wait(t, Connected)
+	if s.KickConnection(ReasonKicked, "stale", old.Identity, old.Since) ||
+		s.KickConnection(ReasonKicked, "missing time", id, time.Time{}) ||
+		s.KickConnection(ReasonKicked, "missing device", Identity{User: id.User, Session: id.Session}, current.Since) {
+		t.Fatal("stale or incomplete selector kicked a new connection")
+	}
+	next.send(Frame{Kind: KindPing, ID: 2})
+	if f := next.recv(); f.Kind != KindPong {
+		t.Fatalf("ping: %+v", f)
+	}
+	if !s.KickConnection(ReasonKicked, "confirmed", current.Identity, current.Since) {
+		t.Fatal("current connection not found")
+	}
+	next.expectClose(ReasonKicked)
+}
