@@ -6,6 +6,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.3, nats 0.3.2] - 2026-12-29
+
+Released as `v0.4.3`, `nats/v0.3.2`.
+
+### Dependencies
+
+- [`moor`](https://github.com/luminyra/moor/compare/v0.4.2...v0.4.3) updates its Go module dependencies, including `conc v0.6.0`, `dove v0.6.0`, `trans/ws v0.5.1`.
+- [`nats`](https://github.com/luminyra/moor/compare/nats/v0.3.1...nats/v0.3.2) updates its Go module dependencies, including `moor v0.4.2`.
+
 ## [0.4.2, nats 0.3.1] - 2026-12-27
 
 Released as `v0.4.2`, `nats/v0.3.1`.
